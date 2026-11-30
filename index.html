@@ -1,1 +1,183 @@
-1
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>다크 던전 로얄 v0.6.0 - 3D 1인칭 모바일 배틀로얄</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <!-- 3D 렌더링 & 피드백 레이어 -->
+    <div id="game-container"><canvas id="three-canvas"></canvas></div>
+    <div class="vig" id="vig-storm"></div>
+    <div class="vig" id="vig-hit"></div>
+    <div class="vig" id="vig-block"></div>
+    <div class="vig" id="vig-stealth"></div>
+    <div id="world-ui"></div>
+
+    <!-- 인게임 1인칭 HUD -->
+    <div id="hud-layer">
+        <div id="look-zone"></div>
+
+        <div id="crosshair">
+            <div class="ch-l ch-t"></div><div class="ch-l ch-b"></div>
+            <div class="ch-l ch-lf"></div><div class="ch-l ch-rt"></div>
+            <div class="ch-d"></div>
+            <div id="hitmarker">
+                <div class="hm-bar hm-1"></div><div class="hm-bar hm-2"></div>
+                <div id="hm-shield">🛡️</div>
+            </div>
+        </div>
+        <div id="feedback-stack"></div>
+
+        <div class="hud-tl">
+            <div class="hud-row">
+                <div class="chip">💀 생존 <span class="val" id="hud-alive">8/8</span></div>
+                <div class="chip">⚔️ 킬 <span class="val" id="hud-kills">0</span></div>
+            </div>
+            <div class="hud-row">
+                <div class="storm-pill" id="hud-storm"><span>🌀</span><span id="hud-storm-txt">자기장 대기 18초</span></div>
+            </div>
+            <div class="hud-row">
+                <button class="mini-btn" id="btn-sens">🎯 감도:보통</button>
+                <button class="mini-btn" id="btn-sfx">🔊</button>
+            </div>
+        </div>
+
+        <div class="hud-tr">
+            <div class="minimap-box"><canvas id="minimap" width="120" height="120"></canvas></div>
+            <div id="kill-feed"></div>
+        </div>
+
+        <div id="banner"></div>
+
+        <!-- 하단 상태 HUD (모바일 세로: 조작계 위 독립 배치) -->
+        <div class="hud-bot">
+            <div class="prog-box" id="hud-prog">
+                <div class="prog-lbl" id="hud-prog-lbl"></div>
+                <div class="prog-track"><div class="prog-fill" id="hud-prog-fill"></div></div>
+            </div>
+            <div id="buffs-row"></div>
+            <div class="live-stats">
+                <span id="live-wpn">⚔️ 검과 방패</span>
+                <span id="live-ammo-sep" style="display:none;">|</span>
+                <span class="ammo-val" id="live-ammo" style="display:none;">🏹 8/8</span>
+                <span>|</span>
+                <span id="live-spd">이속 85(-40)</span>
+                <span>|</span>
+                <span class="aspd-val" id="live-aspd">⚡0.63/초</span>
+            </div>
+            <div class="hp-frame"><div id="hp-fill"></div><div id="hp-text">150 / 150</div></div>
+            <div class="pc-hint">클릭: 시점잠금 · WASD 이동(후진-30%) · 좌클 공격 · 우클 방어 · Q/E 스킬 · R 장전/스왑 · X/3 맨손</div>
+        </div>
+
+        <!-- 모바일 조이스틱 -->
+        <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
+
+        <!-- 액션 버튼 클러스터 -->
+        <div class="actions">
+            <button class="act-btn sm-btn" id="btn-bare" aria-label="맨손 전환">
+                <span class="k-badge">X</span><span class="b-ico" id="ico-bare">✊</span><span class="b-lbl" id="lbl-bare">맨손</span>
+            </button>
+            <button class="act-btn sm-btn" id="btn-swap" aria-label="무기 교체">
+                <span class="k-badge">R</span><span class="b-ico" id="ico-swap">🏹</span><span class="b-lbl" id="lbl-swap">석궁</span>
+            </button>
+            <button class="act-btn sm-btn" id="btn-block" aria-label="방패 방어">
+                <span class="k-badge">우클</span><span class="b-ico">🛡️</span><span class="b-lbl">방어</span><div class="cd-ov" id="cd-block"></div>
+            </button>
+            <button class="act-btn sm-btn" id="btn-reload" aria-label="화살 장전">
+                <span class="k-badge">R</span><span class="b-ico">🔄</span><span class="b-lbl" id="lbl-reload">8/8</span><div class="cd-ov" id="cd-reload"></div>
+            </button>
+            <button class="act-btn sm-btn" id="btn-sk1" aria-label="스킬 1">
+                <span class="k-badge">Q</span><span class="c-badge" id="chg-sk1">2/2</span><span class="b-ico" id="ico-sk1">💨</span><span class="b-lbl" id="lbl-sk1">스킬1</span><div class="cd-ov" id="cd-sk1"></div>
+            </button>
+            <button class="act-btn sm-btn" id="btn-sk2" aria-label="스킬 2">
+                <span class="k-badge">E</span><span class="c-badge" id="chg-sk2"></span><span class="b-ico" id="ico-sk2">💚</span><span class="b-lbl" id="lbl-sk2">스킬2</span><div class="cd-ov" id="cd-sk2"></div>
+            </button>
+            <button class="act-btn" id="btn-attack" aria-label="기본 공격">
+                <div id="atk-sweep"></div><div id="atk-cd-txt"></div>
+                <span class="b-ico" id="ico-atk">⚔️</span><span class="b-lbl" id="lbl-atk">공격</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- 로비 화면 -->
+    <div id="lobby-screen">
+        <div class="lobby-head">
+            <div>
+                <h1 class="brand">다크 던전 로얄 v0.6.0</h1>
+                <div class="brand-sub">DARK DUNGEON ROYALE · 3D 1인칭 모바일 배틀로얄 (8인)</div>
+            </div>
+            <button class="patch-btn" id="btn-open-patch">📜 패치노트 (v0.6.0)</button>
+        </div>
+        <div class="lobby-body">
+            <div class="info-strip">
+                <span style="color:#7ef7ae;">👁️ 시야각 FOV 88 확대</span><span>|</span>
+                <span style="color:#7cecff;">👟 전 직업 이속 -30% · 후진 시 추가 -30%</span><span>|</span>
+                <span style="color:#ffd45e;">⚔️ 모든 피해량 -20%</span>
+            </div>
+            <div class="class-grid" id="class-grid"></div>
+            <div class="detail">
+                <div class="detail-top">
+                    <div class="detail-id">
+                        <div class="detail-ico" id="d-ico">🛡️</div>
+                        <div>
+                            <div class="detail-name" id="d-name">파이터</div>
+                            <div class="detail-desc" id="d-desc"></div>
+                        </div>
+                    </div>
+                    <div class="pills">
+                        <div class="pill hp">❤️ 체력 <span class="n" id="d-hp">150</span><div class="s">최대 HP</div></div>
+                        <div class="pill spd">👟 이속 <span class="n" id="d-spd">125 → 85</span><div class="s" id="d-spd-sub">맨손 125 / 무기 -40 (후진 -30%)</div></div>
+                        <div class="pill aspd">⚔️ 공속 <span class="n" id="d-aspd">0.625회/초</span><div class="s" id="d-aspd-sub">간격 1.60초</div></div>
+                    </div>
+                </div>
+                <div class="sk-grid" id="d-skills"></div>
+            </div>
+            <div class="start-bar"><button class="btn-main" id="btn-start">⚔️ 1인칭 던전 입장 (8인 배틀로얄)</button></div>
+        </div>
+    </div>
+
+    <!-- 패치노트 모달 (v0.6.0 / v0.5.1 ONLY) -->
+    <div class="modal-bg" id="patch-modal">
+        <div class="modal-box">
+            <div class="modal-hd">
+                <h2 class="modal-tit">📜 패치노트 (v0.6.0 / v0.5.1)</h2>
+                <button class="x-btn" id="btn-close-patch">✕</button>
+            </div>
+            <div id="patch-list"></div>
+        </div>
+    </div>
+
+    <!-- 결과 모달 -->
+    <div class="modal-bg" id="result-modal">
+        <div class="modal-box">
+            <div class="res-rank" id="res-rank">#1 우승!</div>
+            <div class="res-sub" id="res-sub"></div>
+            <div class="res-grid">
+                <div class="res-box"><div class="res-lbl">선택 직업</div><div class="res-val" id="res-cls">-</div></div>
+                <div class="res-box"><div class="res-lbl">처치 / 헤드샷</div><div class="res-val" id="res-kills">0 / 0</div></div>
+                <div class="res-box"><div class="res-lbl">생존 시간</div><div class="res-val" id="res-time">00:00</div></div>
+                <div class="res-box"><div class="res-lbl">입힌 피해량</div><div class="res-val" id="res-dmg">0</div></div>
+            </div>
+            <div class="res-acts">
+                <button class="btn-sub" id="btn-lobby">🛡️ 직업 선택</button>
+                <button class="btn-main" id="btn-retry" style="flex:1.2;padding:12px;">⚔️ 다시 시작</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 모듈별 분리 스크립트 (순서 유지) -->
+    <script src="./js/sfx.js"></script>
+    <script src="./js/data.js"></script>
+    <script src="./js/world.js"></script>
+    <script src="./js/combat.js"></script>
+    <script src="./js/ai.js"></script>
+    <script src="./js/game.js"></script>
+    <script src="./js/ui.js"></script>
+</body>
+</html>
